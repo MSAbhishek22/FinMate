@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import { 
@@ -13,6 +14,162 @@ import {
 } from 'lucide-react'
 
 const LandingPage = () => {
+  useEffect(() => {
+    let raf = 0
+    let renderer = null
+    let disposed = false
+    const boot = () => {
+      const canvas = document.getElementById('hero3d')
+      const THREE = window.THREE
+      if (!canvas || !THREE || disposed) return false
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      try {
+        renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true })
+      } catch (e) {
+        return true
+      }
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+      const scene = new THREE.Scene()
+      const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100)
+      camera.position.set(0, 4.6, 8.6)
+      camera.lookAt(0, 1.0, 0)
+      scene.add(new THREE.AmbientLight(0xffffff, 0.7))
+      const key = new THREE.DirectionalLight(0xffe0b3, 1.3)
+      key.position.set(4, 8, 5)
+      scene.add(key)
+      const world = new THREE.Group()
+      scene.add(world)
+      const mat = (c, r = 0.6, e = 0x000000, ei = 0) =>
+        new THREE.MeshStandardMaterial({ color: c, roughness: r, emissive: e, emissiveIntensity: ei })
+      const box = (w, h, d, m, x, y, z) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m)
+        mesh.position.set(x, y, z)
+        world.add(mesh)
+        return mesh
+      }
+      // Ground.
+      const ground = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.6, 3.8, 0.25, 48),
+        mat(0x14532d, 0.9)
+      )
+      ground.position.y = -0.13
+      world.add(ground)
+      // Money tree: trunk + foliage.
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 2.2, 12), mat(0x92400e, 0.8))
+      trunk.position.set(-1.2, 1.1, -0.4)
+      world.add(trunk)
+      const leaves = []
+      const leafDefs = [[-1.2, 2.6, -0.4, 1.05], [-1.9, 2.1, -0.4, 0.75], [-0.5, 2.1, -0.4, 0.75]]
+      leafDefs.forEach(([x, y, z, r]) => {
+        const leaf = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 16), mat(0x16a34a, 0.6, 0x14532d, 0.4))
+        leaf.position.set(x, y, z)
+        world.add(leaf)
+        leaves.push(leaf)
+      })
+      // Coin columns: stacked gold coins.
+      const coins = []
+      const colDefs = [[1.4, 3], [2.2, 5], [0.7, 2]]
+      colDefs.forEach(([x, n]) => {
+        for (let i = 0; i < n; i++) {
+          const coin = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.34, 0.34, 0.12, 24),
+            mat(0xffd34d, 0.25, 0x92600a, 0.3)
+          )
+          coin.position.set(x, 0.06 + i * 0.13, 0.7)
+          world.add(coin)
+          coins.push(coin)
+        }
+      })
+      // Rising savings arc: gold dots climbing away from the tree.
+      const arcDots = []
+      for (let i = 0; i < 12; i++) {
+        const u = i / 11
+        const dot = new THREE.Mesh(
+          new THREE.SphereGeometry(0.09 + u * 0.05, 12, 10),
+          new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+        )
+        dot.position.set(-1.2 + u * 4.6, 0.6 + u * u * 2.6, -0.4 - u * 1.2)
+        world.add(dot)
+        arcDots.push(dot)
+      }
+      let rotY = 0
+      let targetRotY = 0
+      let dragging = false
+      let lastX = 0
+      const onDown = (e) => { dragging = true; lastX = e.clientX; canvas.setPointerCapture(e.pointerId) }
+      const onMove = (e) => {
+        if (!dragging) return
+        targetRotY += (e.clientX - lastX) * 0.008
+        lastX = e.clientX
+      }
+      const onUp = () => { dragging = false }
+      canvas.addEventListener('pointerdown', onDown)
+      canvas.addEventListener('pointermove', onMove)
+      canvas.addEventListener('pointerup', onUp)
+      canvas.addEventListener('pointercancel', onUp)
+      const resize = () => {
+        const w = canvas.clientWidth || 800
+        const h = canvas.clientHeight || 340
+        renderer.setSize(w, h, false)
+        camera.aspect = w / h
+        camera.updateProjectionMatrix()
+      }
+      window.addEventListener('resize', resize)
+      resize()
+      let visible = true
+      const io = new IntersectionObserver((entries) => { visible = entries[0].isIntersecting }, { threshold: 0.02 })
+      io.observe(canvas)
+      const clock = new THREE.Clock()
+      const frame = () => {
+        raf = 0
+        const t = clock.getElapsedTime()
+        if (!dragging) targetRotY += 0.0016
+        rotY += (targetRotY - rotY) * 0.08
+        world.rotation.y = rotY
+        leaves.forEach((leaf, i) => {
+          const s = 1 + Math.sin(t * 1.6 + i * 1.4) * 0.05
+          leaf.scale.set(s, s, s)
+        })
+        coins.forEach((coin, i) => { coin.rotation.y = t * (0.4 + (i % 3) * 0.15) })
+        arcDots.forEach((dot, i) => {
+          const s = 1 + Math.sin(t * 2.4 - i * 0.5) * 0.25
+          dot.scale.set(s, s, s)
+        })
+        renderer.render(scene, camera)
+        if (!reduced && visible && !document.hidden && !disposed) raf = requestAnimationFrame(frame)
+      }
+      const kick = () => { if (!raf) { clock.getDelta(); raf = requestAnimationFrame(frame) } }
+      const onVis = () => { if (!document.hidden) kick() }
+      document.addEventListener('visibilitychange', onVis)
+      if (reduced) frame()
+      else kick()
+      renderer._finmateCleanup = () => {
+        cancelAnimationFrame(raf)
+        document.removeEventListener('visibilitychange', onVis)
+        window.removeEventListener('resize', resize)
+        io.disconnect()
+        canvas.removeEventListener('pointerdown', onDown)
+        canvas.removeEventListener('pointermove', onMove)
+        canvas.removeEventListener('pointerup', onUp)
+        canvas.removeEventListener('pointercancel', onUp)
+      }
+      window.__finmate3DReady = true
+      return true
+    }
+    // The Three.js CDN script tag in index.html loads before the app
+    // bundle; retry briefly in case it still lags.
+    let tries = 0
+    const timer = setInterval(() => {
+      if (boot() || ++tries > 50) clearInterval(timer)
+    }, 100)
+    return () => {
+      disposed = true
+      clearInterval(timer)
+      cancelAnimationFrame(raf)
+      if (renderer && renderer._finmateCleanup) renderer._finmateCleanup()
+      if (renderer) renderer.dispose()
+    }
+  }, [])
   const features = [
     {
       icon: <DollarSign className="w-8 h-8" />,
@@ -103,12 +260,26 @@ const LandingPage = () => {
                 Watch Demo
               </button>
             </motion.div>
+            <div className="relative mx-auto mt-12 max-w-4xl">
+              <canvas id="hero3d" className="w-full rounded-3xl shadow-xl" style={{ height: 340 }} aria-label="3D money tree: a growing tree beside stacked coin columns with a rising savings arc" />
+              <p className="mt-3 text-center text-sm text-gray-500">Your money, growing in 3D — the tree is your savings, the arc is where it is headed. Drag to look around.</p>
+              <p className="mt-1 text-center text-sm"><a href="#features" className="font-medium text-teal-700 underline underline-offset-4">↓ See why it works</a></p>
+            </div>
           </motion.div>
         </div>
       </section>
 
+      {/* Problem → Solution → Outcome */}
+      <section className="py-12 bg-white">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-3 gap-6 text-center">
+          <div><p className="text-xs font-bold tracking-widest text-gray-400 mb-1">THE PROBLEM</p><p className="text-gray-700">Money leaks in small spends nobody tracks.</p></div>
+          <div><p className="text-xs font-bold tracking-widest text-gray-400 mb-1">THE FIX</p><p className="text-gray-700">Log it in seconds, see the pattern, get a nudge.</p></div>
+          <div><p className="text-xs font-bold tracking-widest text-gray-400 mb-1">THE OUTCOME</p><p className="text-gray-700">Small savings stack into something real.</p></div>
+        </div>
+      </section>
+
       {/* Features Section */}
-      <section className="py-20 bg-white">
+      <section id="features" className="py-20 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <motion.div 
             className="text-center mb-16"
