@@ -9,6 +9,7 @@ import Dashboard from './pages/Dashboard'
 import LearningPage from './pages/LearningPage'
 import AchievementsPage from './pages/AchievementsPage'
 import OfflineIndicator from './components/OfflineIndicator'
+import { isFirebaseConfigured, missingFirebaseEnvVars, firebaseInitError } from './config/firebase'
 import { useState, useEffect } from 'react'
 
 // Protected Route Component
@@ -44,6 +45,26 @@ function AppContent() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-background-light to-teal-50 dark:from-background-dark dark:to-teal-900/20">
+      {(!isFirebaseConfigured || firebaseInitError) && (
+        <div
+          role="alert"
+          style={{
+            background: '#fef3c7',
+            color: '#92400e',
+            borderBottom: '1px solid #f59e0b',
+            padding: '10px 16px',
+            fontSize: '14px',
+            textAlign: 'center',
+          }}
+        >
+          <strong>FinMate could not fully start: app configuration is missing.</strong>{' '}
+          Sign-in is unavailable until the site owner sets{' '}
+          {missingFirebaseEnvVars.length > 0
+            ? `these environment variables: ${missingFirebaseEnvVars.join(', ')}`
+            : 'valid Firebase configuration values'}
+          .
+        </div>
+      )}
       <OfflineIndicator isOnline={isOnline} />
       <AnimatePresence mode="wait">
         <Routes>

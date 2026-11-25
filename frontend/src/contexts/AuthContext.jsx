@@ -25,15 +25,39 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setUser(user);
+    // No Firebase auth (missing/invalid config): render the app signed-out
+    // instead of hanging on the loading state forever.
+    if (!auth) {
       setLoading(false);
-    });
+      return undefined;
+    }
+
+    const unsubscribe = onAuthStateChanged(
+      auth,
+      (user) => {
+        setUser(user);
+        setLoading(false);
+      },
+      (error) => {
+        console.error('FinMate: auth state listener failed:', error);
+        setLoading(false);
+      }
+    );
 
     return unsubscribe;
   }, []);
 
+  const requireAuth = () => {
+    if (!auth) {
+      const message =
+        'Sign-in is unavailable: the app configuration is incomplete (Firebase settings are missing).';
+      toast.error(message);
+      throw new Error(message);
+    }
+  };
+
   const signUp = async (email, password, displayName) => {
+    requireAuth();
     try {
       const result = await createUserWithEmailAndPassword(auth, email, password);
       await updateProfile(result.user, { displayName });
@@ -46,6 +70,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const signIn = async (email, password) => {
+    requireAuth();
     try {
       const result = await signInWithEmailAndPassword(auth, email, password);
       toast.success('Welcome back! 👋');
@@ -57,6 +82,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const signInWithGoogle = async () => {
+    requireAuth();
     try {
       const result = await signInWithPopup(auth, googleProvider);
       toast.success('Welcome to FinMate! 🚀');
@@ -68,6 +94,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = async () => {
+    requireAuth();
     try {
       await signOut(auth);
       toast.success('Logged out successfully! 👋');
