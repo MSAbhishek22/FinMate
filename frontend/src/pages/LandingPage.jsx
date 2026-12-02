@@ -12,6 +12,7 @@ import {
   Lightbulb,
   BookOpen
 } from 'lucide-react'
+import WinnerPass from '../components/WinnerPass'
 
 const LandingPage = () => {
   useEffect(() => {
@@ -396,6 +397,8 @@ const LandingPage = () => {
           </motion.div>
         </div>
       </section>
+
+      <WinnerPass />
 
       {/* Footer */}
       <footer className="bg-gray-900 text-white py-12">
